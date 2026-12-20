@@ -17,6 +17,7 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
 
     private DefaultTableModel tableModel;
     private final boolean bisaEdit;
+    private javax.swing.Timer cariTimer; // jeda singkat agar pencarian tidak menembak DB tiap ketikan
 
     /**
      * Creates new form DialogMahasiswaDB
@@ -49,7 +50,8 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
             }
         });
 
-        // Admin & Dosen: boleh tambah/ubah. Mahasiswa: read-only
+        // Admin & Dosen: boleh tambah/ubah. Mahasiswa: read-only (hanya lihat & cari).
+        // Kotak Cari (txtCari) aktif untuk semua role.
         txtNim.setEnabled(bisaEdit);
         txtNama.setEnabled(bisaEdit);
         cmbProdi.setEnabled(bisaEdit);
@@ -57,8 +59,18 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
         txtEmail.setEnabled(bisaEdit);
         aturMode(false);
 
+        // Pencarian langsung (live) berdasarkan NIM atau Nama saat mengetik
+        txtCari.setToolTipText("Ketik NIM atau nama mahasiswa, lalu tekan Enter / klik Cari");
+        cariTimer = new javax.swing.Timer(300, e -> cariData());
+        cariTimer.setRepeats(false);
+        txtCari.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { cariTimer.restart(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { cariTimer.restart(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { cariTimer.restart(); }
+        });
+
         setTitle(bisaEdit ? "Data Mahasiswa - Anda dapat menambah & mengubah data"
-                          : "Data Mahasiswa - Mode Read-only (hanya lihat)");
+                          : "Data Mahasiswa - Mode Read-only (hanya lihat & cari)");
         setLocationRelativeTo(parent);
         tampilData();
     }
@@ -94,31 +106,54 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
         aturMode(true);
     }
 
+    /** Memuat ulang data dengan mempertahankan kata kunci pencarian yang sedang diketik. */
     private void tampilData() {
+        tampilData(txtCari.getText().trim());
+    }
+
+    /** Menampilkan data; kata kunci kosong = semua data. Cocok pada NIM atau Nama (sebagian teks). */
+    private void tampilData(String kata) {
         tableModel.setRowCount(0);
-        String sql = "SELECT nim, nama, prodi, angkatan, email FROM tb_mahasiswa ORDER BY nim ASC";
+        String sql = "SELECT nim, nama, prodi, angkatan, email FROM tb_mahasiswa "
+                   + "WHERE nim LIKE ? OR nama LIKE ? ORDER BY nim ASC";
 
         try (Connection conn = KoneksiDB.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            while (rs.next()) {
-                Object[] baris = {
-                    rs.getString("nim"),
-                    rs.getString("nama"),
-                    rs.getString("prodi"),
-                    rs.getInt("angkatan"),
-                    rs.getString("email")
-                };
-                tableModel.addRow(baris);
+            String pola = "%" + kata + "%";
+            ps.setString(1, pola);
+            ps.setString(2, pola);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Object[] baris = {
+                        rs.getString("nim"),
+                        rs.getString("nama"),
+                        rs.getString("prodi"),
+                        rs.getInt("angkatan"),
+                        rs.getString("email")
+                    };
+                    tableModel.addRow(baris);
+                }
             }
-            lblStatusDB.setText("Terhubung ke db_ft_unigal (" + tableModel.getRowCount() + " baris)");
+            String info = "Terhubung ke db_ft_unigal (" + tableModel.getRowCount() + " baris)";
+            if (!kata.isEmpty()) {
+                info = tableModel.getRowCount() == 0
+                    ? "Tidak ditemukan mahasiswa dengan NIM/nama \"" + kata + "\""
+                    : info + " - hasil pencarian \"" + kata + "\"";
+            }
+            lblStatusDB.setText(info);
         } catch (SQLException e) {
             lblStatusDB.setText("Koneksi Gagal!");
             JOptionPane.showMessageDialog(this,
                 "Gagal memuat data: " + e.getMessage(),
                 "Database Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Mencari berdasarkan isi kotak Cari (NIM atau Nama). */
+    private void cariData() {
+        tampilData(txtCari.getText().trim());
     }
 
     private void resetForm() {
@@ -246,6 +281,8 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
         cmbProdi = new javax.swing.JComboBox<>();
         btnSimpan = new javax.swing.JButton();
         btnUbah = new javax.swing.JButton();
+        txtCari = new javax.swing.JTextField();
+        btnCari = new javax.swing.JButton();
         btnRefresh = new javax.swing.JButton();
         btnReset = new javax.swing.JButton();
         btnTutup = new javax.swing.JButton();
@@ -275,6 +312,11 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
 
         btnUbah.setText("Ubah");
         btnUbah.addActionListener(this::btnUbahActionPerformed);
+
+        txtCari.addActionListener(this::txtCariActionPerformed);
+
+        btnCari.setText("Cari");
+        btnCari.addActionListener(this::btnCariActionPerformed);
 
         btnRefresh.setText("Refresh");
         btnRefresh.addActionListener(this::btnRefreshActionPerformed);
@@ -310,7 +352,7 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
-                .addGap(12, 12, 12)
+                .addGap(20, 20, 20)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 760, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lblStatusDB)
@@ -331,20 +373,24 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
                                 .addComponent(jLabel4, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addComponent(jLabel5, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE))
                             .addGap(10, 10, 10)
+                            .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                                .addComponent(txtNim, javax.swing.GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE)
+                                .addComponent(cmbProdi, 0, 200, Short.MAX_VALUE)
+                                .addComponent(txtEmail))
+                            .addGap(30, 30, 30)
                             .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                .addComponent(txtEmail, javax.swing.GroupLayout.PREFERRED_SIZE, 540, javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addGroup(layout.createSequentialGroup()
-                                    .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                        .addComponent(txtNim, javax.swing.GroupLayout.PREFERRED_SIZE, 200, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                        .addComponent(cmbProdi, javax.swing.GroupLayout.PREFERRED_SIZE, 200, javax.swing.GroupLayout.PREFERRED_SIZE))
-                                    .addGap(30, 30, 30)
                                     .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                                         .addComponent(jLabel2, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE)
                                         .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE))
                                     .addGap(10, 10, 10)
                                     .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                                         .addComponent(txtNama, javax.swing.GroupLayout.PREFERRED_SIZE, 225, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                        .addComponent(txtAngkatan, javax.swing.GroupLayout.PREFERRED_SIZE, 225, javax.swing.GroupLayout.PREFERRED_SIZE)))))))
+                                        .addComponent(txtAngkatan, javax.swing.GroupLayout.PREFERRED_SIZE, 225, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                                .addGroup(layout.createSequentialGroup()
+                                    .addComponent(txtCari, javax.swing.GroupLayout.PREFERRED_SIZE, 220, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                    .addGap(18, 18, 18)
+                                    .addComponent(btnCari, javax.swing.GroupLayout.PREFERRED_SIZE, 72, javax.swing.GroupLayout.PREFERRED_SIZE))))))
                 .addGap(20, 20, 20))
         );
         layout.setVerticalGroup(
@@ -365,19 +411,21 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
                 .addGap(12, 12, 12)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jLabel5)
-                    .addComponent(txtEmail, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(20, 20, 20)
+                    .addComponent(txtEmail, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(txtCari, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(btnCari))
+                .addGap(12, 12, 12)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnSimpan)
                     .addComponent(btnUbah)
                     .addComponent(btnRefresh)
                     .addComponent(btnReset)
                     .addComponent(btnTutup))
-                .addGap(15, 15, 15)
+                .addGap(18, 18, 18)
                 .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 230, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(10, 10, 10)
                 .addComponent(lblStatusDB)
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                .addGap(15, 15, 15))
         );
 
         pack();
@@ -391,8 +439,15 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
         ubahData();
     }//GEN-LAST:event_btnUbahActionPerformed
 
+    private void txtCariActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_txtCariActionPerformed
+        cariTimer.stop();
+        cariData();
+    }//GEN-LAST:event_txtCariActionPerformed
+
     private void btnRefreshActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnRefreshActionPerformed
-        tampilData();
+        txtCari.setText("");
+        cariTimer.stop();
+        tampilData("");
     }//GEN-LAST:event_btnRefreshActionPerformed
 
     private void btnResetActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnResetActionPerformed
@@ -402,6 +457,11 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
     private void btnTutupActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTutupActionPerformed
         dispose();
     }//GEN-LAST:event_btnTutupActionPerformed
+
+    private void btnCariActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCariActionPerformed
+        cariTimer.stop();
+        cariData();
+    }//GEN-LAST:event_btnCariActionPerformed
 
     /**
      * @param args the command line arguments
@@ -421,6 +481,7 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JButton btnCari;
     private javax.swing.JButton btnRefresh;
     private javax.swing.JButton btnReset;
     private javax.swing.JButton btnSimpan;
@@ -436,6 +497,7 @@ public class DialogMahasiswaDB extends javax.swing.JDialog {
     private javax.swing.JLabel lblStatusDB;
     private javax.swing.JTable tblMahasiswa;
     private javax.swing.JTextField txtAngkatan;
+    private javax.swing.JTextField txtCari;
     private javax.swing.JTextField txtEmail;
     private javax.swing.JTextField txtNama;
     private javax.swing.JTextField txtNim;
