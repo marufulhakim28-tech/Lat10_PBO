@@ -120,7 +120,7 @@ public class DialogProfil extends javax.swing.JDialog {
                     .addComponent(lblHakAkses))
                 .addGap(20, 20, 20)
                 .addComponent(btnTutup)
-                .addGap(20, 20, 20))
+                .addContainerGap(13, Short.MAX_VALUE))
         );
 
         pack();
