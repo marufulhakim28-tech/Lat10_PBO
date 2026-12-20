@@ -25,6 +25,10 @@ public class FormUtama extends javax.swing.JFrame {
         lblRole.setText("Hak Akses: " + user.getRole());
         jButton1.addActionListener(this::mnuKelolaMahasiswaActionPerformed);
         jButton2.addActionListener(this::mnuTentangActionPerformed);
+        // Menu baru: Profil Saya (informasi sesi pengguna aktif)
+        javax.swing.JMenuItem mnuProfil = new javax.swing.JMenuItem("Profil Saya");
+        mnuProfil.addActionListener(e -> new DialogProfil(this, true, currentUser).setVisible(true));
+        jMenu1.insert(mnuProfil, 0);
     }
 
     /**
@@ -56,7 +60,8 @@ public class FormUtama extends javax.swing.JFrame {
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
 
-        jPanel1.setBackground(new java.awt.Color(51, 255, 102));
+        jPanel1.setBackground(new java.awt.Color(255, 255, 255));
+        jPanel1.setBorder(javax.swing.BorderFactory.createBevelBorder(javax.swing.border.BevelBorder.RAISED));
 
         jButton1.setText("Buka DialogMahasiswaDB (Modal)");
 
@@ -81,7 +86,7 @@ public class FormUtama extends javax.swing.JFrame {
         jPanel1Layout.setVerticalGroup(
             jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, jPanel1Layout.createSequentialGroup()
-                .addContainerGap(192, Short.MAX_VALUE)
+                .addContainerGap(108, Short.MAX_VALUE)
                 .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jButton1)
                     .addComponent(jButton2)
@@ -93,6 +98,8 @@ public class FormUtama extends javax.swing.JFrame {
         lblWelcome.setText("Selamat Datang, Administrator FT UNIGAL ");
 
         lblRole.setText("Peran Aktif: Admin");
+
+        jMenuBar1.setBorder(javax.swing.BorderFactory.createEtchedBorder());
 
         jMenu1.setText("File");
 
@@ -108,13 +115,13 @@ public class FormUtama extends javax.swing.JFrame {
 
         jMenu2.setText("Akademik");
 
-        mnuKelolaMahasiswa.setText("Data Mahasiswa (My SQL)");
+        mnuKelolaMahasiswa.setText("Data Mahasiswa (MySQL)");
         mnuKelolaMahasiswa.addActionListener(this::mnuKelolaMahasiswaActionPerformed);
         jMenu2.add(mnuKelolaMahasiswa);
 
         jMenuBar1.add(jMenu2);
 
-        jMenu3.setText("Bantun");
+        jMenu3.setText("Bantuan");
 
         mnuTentang.setText("Tentang Aplikasi");
         mnuTentang.addActionListener(this::mnuTentangActionPerformed);
@@ -129,27 +136,23 @@ public class FormUtama extends javax.swing.JFrame {
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
+                .addGap(15, 15, 15)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(layout.createSequentialGroup()
-                        .addGap(28, 28, 28)
-                        .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addGroup(layout.createSequentialGroup()
-                        .addGap(56, 56, 56)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(lblWelcome, javax.swing.GroupLayout.PREFERRED_SIZE, 405, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(lblRole, javax.swing.GroupLayout.PREFERRED_SIZE, 129, javax.swing.GroupLayout.PREFERRED_SIZE))))
-                .addContainerGap(214, Short.MAX_VALUE))
+                    .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(lblRole, javax.swing.GroupLayout.PREFERRED_SIZE, 129, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(lblWelcome, javax.swing.GroupLayout.PREFERRED_SIZE, 405, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addContainerGap(223, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
-                .addGap(44, 44, 44)
+                .addGap(21, 21, 21)
                 .addComponent(lblWelcome)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblRole)
-                .addGap(16, 16, 16)
+                .addGap(18, 18, 18)
                 .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addContainerGap(224, Short.MAX_VALUE))
+                .addContainerGap(328, Short.MAX_VALUE))
         );
 
         pack();
@@ -157,8 +160,10 @@ public class FormUtama extends javax.swing.JFrame {
 
     private void mnuKelolaMahasiswaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_mnuKelolaMahasiswaActionPerformed
         // TODO add your handling code here:
-        boolean isAdmin = currentUser.getRole().equals("Admin");
-        DialogMahasiswaDB dlg = new DialogMahasiswaDB(this, true, isAdmin);
+        // Admin & Dosen boleh tambah/ubah data; Mahasiswa hanya lihat (read-only)
+        String role = currentUser.getRole();
+        boolean bisaEdit = role.equals("Admin") || role.equals("Dosen");
+        DialogMahasiswaDB dlg = new DialogMahasiswaDB(this, true, bisaEdit);
         dlg.setLocationRelativeTo(this);
         dlg.setVisible(true);
     }//GEN-LAST:event_mnuKelolaMahasiswaActionPerformed

@@ -1,68 +1,225 @@
 /*
  * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
+ * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JDialog.java to edit this template
  */
 package view;
+
 import config.KoneksiDB;
 import java.sql.*;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
+
 /**
  *
  * @author Lenovo
  */
 public class DialogMahasiswaDB extends javax.swing.JDialog {
+
     private DefaultTableModel tableModel;
-    private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(DialogMahasiswaDB.class.getName());
+    private final boolean bisaEdit;
 
     /**
      * Creates new form DialogMahasiswaDB
+     *
+     * @param bisaEdit true untuk Admin & Dosen (boleh tambah/ubah data),
+     *                 false untuk Mahasiswa (hanya lihat)
      */
-public DialogMahasiswaDB(java.awt.Frame parent, boolean modal, boolean isAdmin) {
-    super(parent, modal);
-    initComponents();
-    String[] kolom = {"NIM", "Nama Mahasiswa", "Program Studi", "Angkatan"};
-    tableModel = new DefaultTableModel(kolom, 0);
-    tblMahasiswa.setModel(tableModel);
-    btnSimpan.setEnabled(isAdmin); // Hanya Admin yang dapat menambah data
-    btnTutup.addActionListener(e -> dispose());
-    setLocationRelativeTo(parent);
-    tampilData();
-}   
+    public DialogMahasiswaDB(java.awt.Frame parent, boolean modal, boolean bisaEdit) {
+        super(parent, modal);
+        this.bisaEdit = bisaEdit;
+        initComponents();
 
-private void tampilData() {
-    tableModel.setRowCount(0);
-    String sql = "SELECT nim, nama, prodi, angkatan FROM tb_mahasiswa ORDER BY nim ASC";
+        String[] kolom = {"NIM", "Nama Mahasiswa", "Program Studi", "Angkatan", "Email"};
+        tableModel = new DefaultTableModel(kolom, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        tblMahasiswa.setModel(tableModel);
 
-    try (Connection conn = KoneksiDB.getConnection();
-         PreparedStatement ps = conn.prepareStatement(sql);
-         ResultSet rs = ps.executeQuery()) {
+        // Klik baris tabel -> data masuk ke form untuk diubah
+        tblMahasiswa.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                isiFormDariTabel();
+            }
+        });
 
-        while (rs.next()) {
-            Object[] baris = {
-                rs.getString("nim"),
-                rs.getString("nama"),
-                rs.getString("prodi"),
-                rs.getInt("angkatan")
-            };
-            tableModel.addRow(baris);
-        }
-        lblStatusDB.setText("Terhubung ke db_ft_unigal (" + tableModel.getRowCount() + " baris)");
-    } catch (SQLException e) {
-        lblStatusDB.setText("Koneksi Gagal!");
-        JOptionPane.showMessageDialog(this,
-            "Gagal memuat data: " + e.getMessage(),
-            "Database Error", JOptionPane.ERROR_MESSAGE);
+        // Admin & Dosen: boleh tambah/ubah. Mahasiswa: read-only
+        txtNim.setEnabled(bisaEdit);
+        txtNama.setEnabled(bisaEdit);
+        cmbProdi.setEnabled(bisaEdit);
+        txtAngkatan.setEnabled(bisaEdit);
+        txtEmail.setEnabled(bisaEdit);
+        aturMode(false);
+
+        setTitle(bisaEdit ? "Data Mahasiswa - Anda dapat menambah & mengubah data"
+                          : "Data Mahasiswa - Mode Read-only (hanya lihat)");
+        setLocationRelativeTo(parent);
+        tampilData();
     }
-}
 
-private void resetForm() {
-    txtNim.setText("");
-    txtNama.setText("");
-    cmbProdi.setSelectedIndex(0);
-    txtAngkatan.setText("2026");
-    txtNim.requestFocus();
-}
+    /** editMode=true: sedang mengubah data terpilih; false: mode tambah data baru. */
+    private void aturMode(boolean editMode) {
+        btnSimpan.setEnabled(bisaEdit && !editMode);
+        btnUbah.setEnabled(bisaEdit && editMode);
+        btnReset.setEnabled(bisaEdit);
+        txtNim.setEditable(!editMode); // NIM = kunci data, tidak boleh diubah saat edit
+    }
+
+    private void pilihProdi(String prodi) {
+        for (int i = 0; i < cmbProdi.getItemCount(); i++) {
+            if (cmbProdi.getItemAt(i).equalsIgnoreCase(prodi)) {
+                cmbProdi.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    private void isiFormDariTabel() {
+        int row = tblMahasiswa.getSelectedRow();
+        if (row < 0 || !bisaEdit) {
+            return;
+        }
+        txtNim.setText(String.valueOf(tableModel.getValueAt(row, 0)));
+        txtNama.setText(String.valueOf(tableModel.getValueAt(row, 1)));
+        pilihProdi(String.valueOf(tableModel.getValueAt(row, 2)));
+        txtAngkatan.setText(String.valueOf(tableModel.getValueAt(row, 3)));
+        Object email = tableModel.getValueAt(row, 4);
+        txtEmail.setText(email == null ? "" : email.toString());
+        aturMode(true);
+    }
+
+    private void tampilData() {
+        tableModel.setRowCount(0);
+        String sql = "SELECT nim, nama, prodi, angkatan, email FROM tb_mahasiswa ORDER BY nim ASC";
+
+        try (Connection conn = KoneksiDB.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                Object[] baris = {
+                    rs.getString("nim"),
+                    rs.getString("nama"),
+                    rs.getString("prodi"),
+                    rs.getInt("angkatan"),
+                    rs.getString("email")
+                };
+                tableModel.addRow(baris);
+            }
+            lblStatusDB.setText("Terhubung ke db_ft_unigal (" + tableModel.getRowCount() + " baris)");
+        } catch (SQLException e) {
+            lblStatusDB.setText("Koneksi Gagal!");
+            JOptionPane.showMessageDialog(this,
+                "Gagal memuat data: " + e.getMessage(),
+                "Database Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void resetForm() {
+        tblMahasiswa.clearSelection();
+        txtNim.setText("");
+        txtNama.setText("");
+        cmbProdi.setSelectedIndex(0);
+        txtAngkatan.setText("2026");
+        txtEmail.setText("");
+        aturMode(false);
+        txtNim.requestFocus();
+    }
+
+    /** Validasi bersama untuk Simpan & Ubah. Mengembalikan true jika input valid. */
+    private boolean inputValid() {
+        String nim = txtNim.getText().trim();
+        String nama = txtNama.getText().trim();
+        String angkatan = txtAngkatan.getText().trim();
+        String email = txtEmail.getText().trim();
+
+        if (nim.isEmpty() || nama.isEmpty() || angkatan.isEmpty() || email.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Semua kolom wajib diisi!",
+                "Peringatan", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+
+        // Validasi email: harus mengandung '@' dengan teks sebelum dan sesudahnya
+        int at = email.indexOf('@');
+        if (at <= 0 || at == email.length() - 1) {
+            JOptionPane.showMessageDialog(this,
+                "Email tidak valid! Harus mengandung karakter @ (contoh: nama@unigal.ac.id)",
+                "Validasi Email", JOptionPane.WARNING_MESSAGE);
+            txtEmail.requestFocus();
+            return false;
+        }
+        return true;
+    }
+
+    private void simpanData() {
+        if (!inputValid()) {
+            return;
+        }
+        String nim = txtNim.getText().trim();
+        String sql = "INSERT INTO tb_mahasiswa (nim, nama, prodi, angkatan, email) VALUES (?, ?, ?, ?, ?)";
+        try (Connection conn = KoneksiDB.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, nim);
+            ps.setString(2, txtNama.getText().trim());
+            ps.setString(3, String.valueOf(cmbProdi.getSelectedItem()));
+            ps.setInt(4, Integer.parseInt(txtAngkatan.getText().trim()));
+            ps.setString(5, txtEmail.getText().trim());
+            ps.executeUpdate();
+
+            JOptionPane.showMessageDialog(this, "Data berhasil disimpan ke MySQL!");
+            tampilData();
+            resetForm();
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Angkatan harus berupa angka tahun (contoh: 2026)!",
+                "Input Error", JOptionPane.ERROR_MESSAGE);
+        } catch (SQLIntegrityConstraintViolationException e) {
+            JOptionPane.showMessageDialog(this, "NIM " + nim + " sudah terdaftar di database!",
+                "NIM Duplikat", JOptionPane.WARNING_MESSAGE);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Gagal menyimpan: " + e.getMessage(),
+                "Database Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void ubahData() {
+        if (tblMahasiswa.getSelectedRow() < 0) {
+            JOptionPane.showMessageDialog(this, "Pilih dulu data di tabel yang ingin diubah!",
+                "Peringatan", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!inputValid()) {
+            return;
+        }
+        String sql = "UPDATE tb_mahasiswa SET nama = ?, prodi = ?, angkatan = ?, email = ? WHERE nim = ?";
+        try (Connection conn = KoneksiDB.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, txtNama.getText().trim());
+            ps.setString(2, String.valueOf(cmbProdi.getSelectedItem()));
+            ps.setInt(3, Integer.parseInt(txtAngkatan.getText().trim()));
+            ps.setString(4, txtEmail.getText().trim());
+            ps.setString(5, txtNim.getText().trim());
+            int baris = ps.executeUpdate();
+
+            if (baris > 0) {
+                JOptionPane.showMessageDialog(this, "Data berhasil diubah!");
+            } else {
+                JOptionPane.showMessageDialog(this, "Data tidak ditemukan di database.",
+                    "Peringatan", JOptionPane.WARNING_MESSAGE);
+            }
+            tampilData();
+            resetForm();
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Angkatan harus berupa angka tahun (contoh: 2026)!",
+                "Input Error", JOptionPane.ERROR_MESSAGE);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Gagal mengubah: " + e.getMessage(),
+                "Database Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
 
     /**
      * This method is called from within the constructor to initialize the form.
@@ -77,209 +234,191 @@ private void resetForm() {
         jLabel2 = new javax.swing.JLabel();
         jLabel3 = new javax.swing.JLabel();
         jLabel4 = new javax.swing.JLabel();
+        jLabel5 = new javax.swing.JLabel();
         txtNim = new javax.swing.JTextField();
-        cmbProdi = new javax.swing.JComboBox<>();
         txtNama = new javax.swing.JTextField();
         txtAngkatan = new javax.swing.JTextField();
+        txtEmail = new javax.swing.JTextField();
+        cmbProdi = new javax.swing.JComboBox<>();
         btnSimpan = new javax.swing.JButton();
+        btnUbah = new javax.swing.JButton();
+        btnRefresh = new javax.swing.JButton();
         btnReset = new javax.swing.JButton();
         btnTutup = new javax.swing.JButton();
-        btnRefresh = new javax.swing.JButton();
         jScrollPane1 = new javax.swing.JScrollPane();
         tblMahasiswa = new javax.swing.JTable();
         lblStatusDB = new javax.swing.JLabel();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        setTitle("Data Mahasiswa");
 
-        jLabel1.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
         jLabel1.setText("NIM");
 
-        jLabel2.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
         jLabel2.setText("Nama");
 
-        jLabel3.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
         jLabel3.setText("Angkatan");
 
-        jLabel4.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
         jLabel4.setText("Prodi");
 
-        txtNim.addActionListener(this::txtNimActionPerformed);
+        jLabel5.setText("Email");
 
-        cmbProdi.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Sistem informasi", "Teknik Industri", "Teknik Sipil", "Teknik Mesin" }));
+        txtNim.setText("");
+
+        txtNama.setText("");
+
+        txtAngkatan.setText("2026");
+
+        txtEmail.setText("");
+
+        cmbProdi.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Sistem Informasi", "Teknik Industri", "Teknik Sipil", "Teknik Mesin" }));
 
         btnSimpan.setText("Simpan");
         btnSimpan.addActionListener(this::btnSimpanActionPerformed);
+
+        btnUbah.setText("Ubah");
+        btnUbah.addActionListener(this::btnUbahActionPerformed);
+
+        btnRefresh.setText("Refresh");
+        btnRefresh.addActionListener(this::btnRefreshActionPerformed);
 
         btnReset.setText("Reset");
         btnReset.addActionListener(this::btnResetActionPerformed);
 
         btnTutup.setText("Tutup");
-
-        btnRefresh.setText("Refresh");
-        btnRefresh.addActionListener(this::btnRefreshActionPerformed);
+        btnTutup.addActionListener(this::btnTutupActionPerformed);
 
         tblMahasiswa.setModel(new javax.swing.table.DefaultTableModel(
             new Object [][] {
-                {null, null, null, null},
-                {null, null, null, null},
-                {null, null, null, null},
-                {null, null, null, null}
+
             },
             new String [] {
-                "Title 1", "Title 2", "Title 3", "Title 4"
+                "NIM", "Nama Mahasiswa", "Program Studi", "Angkatan", "Email"
             }
-        ));
+        ) {
+            boolean[] canEdit = new boolean [] {
+                false, false, false, false, false
+            };
+
+            public boolean isCellEditable(int rowIndex, int columnIndex) {
+                return canEdit [columnIndex];
+            }
+        });
         jScrollPane1.setViewportView(tblMahasiswa);
 
-        lblStatusDB.setText("Terhubung ke db_ft unigal (2 baris)");
+        lblStatusDB.setText(" ");
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
+                .addGap(20, 20, 20)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 760, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(lblStatusDB)
                     .addGroup(layout.createSequentialGroup()
-                        .addGap(50, 50, 50)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                        .addComponent(btnSimpan)
+                        .addGap(15, 15, 15)
+                        .addComponent(btnUbah)
+                        .addGap(15, 15, 15)
+                        .addComponent(btnRefresh)
+                        .addGap(15, 15, 15)
+                        .addComponent(btnReset)
+                        .addGap(15, 15, 15)
+                        .addComponent(btnTutup))
+                    .addGroup(layout.createSequentialGroup()
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(jLabel4, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(jLabel5, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE))
+                        .addGap(10, 10, 10)
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(txtEmail, javax.swing.GroupLayout.PREFERRED_SIZE, 540, javax.swing.GroupLayout.PREFERRED_SIZE)
                             .addGroup(layout.createSequentialGroup()
-                                .addComponent(btnSimpan)
-                                .addGap(38, 38, 38)
-                                .addComponent(btnRefresh)
-                                .addGap(35, 35, 35)
-                                .addComponent(btnReset)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                                .addComponent(btnTutup))
-                            .addGroup(layout.createSequentialGroup()
-                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                                    .addGroup(layout.createSequentialGroup()
-                                        .addComponent(jLabel4, javax.swing.GroupLayout.PREFERRED_SIZE, 45, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                        .addComponent(cmbProdi, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                                    .addGroup(layout.createSequentialGroup()
-                                        .addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 45, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                                        .addComponent(txtNim, javax.swing.GroupLayout.PREFERRED_SIZE, 196, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                                .addGap(26, 26, 26)
                                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                                    .addComponent(jLabel2, javax.swing.GroupLayout.PREFERRED_SIZE, 45, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                    .addComponent(jLabel3, javax.swing.GroupLayout.Alignment.TRAILING))
-                                .addGap(23, 23, 23)
-                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                                    .addComponent(txtAngkatan, javax.swing.GroupLayout.DEFAULT_SIZE, 175, Short.MAX_VALUE)
-                                    .addComponent(txtNama)))))
-                    .addGroup(layout.createSequentialGroup()
-                        .addContainerGap()
-                        .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 799, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addComponent(lblStatusDB, javax.swing.GroupLayout.Alignment.TRAILING))
-                .addGap(27, 27, 27))
+                                    .addComponent(txtNim, javax.swing.GroupLayout.PREFERRED_SIZE, 200, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                    .addComponent(cmbProdi, javax.swing.GroupLayout.PREFERRED_SIZE, 200, javax.swing.GroupLayout.PREFERRED_SIZE))
+                                .addGap(30, 30, 30)
+                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                    .addComponent(jLabel2, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                    .addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE))
+                                .addGap(10, 10, 10)
+                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                    .addComponent(txtNama, javax.swing.GroupLayout.PREFERRED_SIZE, 225, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                    .addComponent(txtAngkatan, javax.swing.GroupLayout.PREFERRED_SIZE, 225, javax.swing.GroupLayout.PREFERRED_SIZE))))))
+                .addGap(20, 20, 20))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(layout.createSequentialGroup()
-                .addGap(55, 55, 55)
+                .addGap(20, 20, 20)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jLabel1)
-                    .addComponent(jLabel2)
                     .addComponent(txtNim, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel2)
                     .addComponent(txtNama, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(36, 36, 36)
+                .addGap(12, 12, 12)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jLabel4)
-                    .addComponent(jLabel3)
                     .addComponent(cmbProdi, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel3)
                     .addComponent(txtAngkatan, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(34, 34, 34)
+                .addGap(12, 12, 12)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jLabel5)
+                    .addComponent(txtEmail, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addGap(20, 20, 20)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnSimpan)
+                    .addComponent(btnUbah)
+                    .addComponent(btnRefresh)
                     .addComponent(btnReset)
-                    .addComponent(btnTutup)
-                    .addComponent(btnRefresh))
-                .addGap(18, 18, 18)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 226, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                    .addComponent(btnTutup))
+                .addGap(15, 15, 15)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 230, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(10, 10, 10)
                 .addComponent(lblStatusDB)
-                .addContainerGap(167, Short.MAX_VALUE))
+                .addGap(15, 15, 15))
         );
 
         pack();
     }// </editor-fold>//GEN-END:initComponents
 
-    private void txtNimActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_txtNimActionPerformed
-        // TODO add your handling code here:
-    }//GEN-LAST:event_txtNimActionPerformed
+    private void btnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSimpanActionPerformed
+        simpanData();
+    }//GEN-LAST:event_btnSimpanActionPerformed
+
+    private void btnUbahActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnUbahActionPerformed
+        ubahData();
+    }//GEN-LAST:event_btnUbahActionPerformed
+
+    private void btnRefreshActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnRefreshActionPerformed
+        tampilData();
+    }//GEN-LAST:event_btnRefreshActionPerformed
 
     private void btnResetActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnResetActionPerformed
-        // TODO add your handling code here:
         resetForm();
     }//GEN-LAST:event_btnResetActionPerformed
 
-    private void btnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSimpanActionPerformed
-        // TODO add your handling code here:
-            String nim         = txtNim.getText().trim();
-    String nama        = txtNama.getText().trim();
-    String prodi       = String.valueOf(cmbProdi.getSelectedItem());
-    String rawAngkatan = txtAngkatan.getText().trim();
-
-    if (nim.isEmpty() || nama.isEmpty() || rawAngkatan.isEmpty()) {
-        JOptionPane.showMessageDialog(this, "Semua kolom wajib diisi!",
-            "Peringatan", JOptionPane.WARNING_MESSAGE);
-        return;
-    }
-
-    String sql = "INSERT INTO tb_mahasiswa (nim, nama, prodi, angkatan) VALUES (?, ?, ?, ?)";
-    try (Connection conn = KoneksiDB.getConnection();
-         PreparedStatement ps = conn.prepareStatement(sql)) {
-
-        ps.setString(1, nim);
-        ps.setString(2, nama);
-        ps.setString(3, prodi);
-        ps.setInt(4, Integer.parseInt(rawAngkatan));
-        ps.executeUpdate();
-
-        JOptionPane.showMessageDialog(this, "Data berhasil disimpan ke MySQL!");
-        tampilData();
-        resetForm();
-    } catch (NumberFormatException e) {
-        JOptionPane.showMessageDialog(this, "Angkatan harus berupa angka tahun (contoh: 2026)!",
-            "Input Error", JOptionPane.ERROR_MESSAGE);
-    } catch (SQLIntegrityConstraintViolationException e) {
-        JOptionPane.showMessageDialog(this, "NIM " + nim + " sudah terdaftar di database!",
-            "NIM Duplikat", JOptionPane.WARNING_MESSAGE);
-    } catch (SQLException e) {
-        JOptionPane.showMessageDialog(this, "Gagal menyimpan: " + e.getMessage(),
-            "Database Error", JOptionPane.ERROR_MESSAGE);
-    }
-    }//GEN-LAST:event_btnSimpanActionPerformed
-
-    private void btnRefreshActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnRefreshActionPerformed
-        // TODO add your handling code here:
-        tampilData();
-    }//GEN-LAST:event_btnRefreshActionPerformed
+    private void btnTutupActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTutupActionPerformed
+        dispose();
+    }//GEN-LAST:event_btnTutupActionPerformed
 
     /**
      * @param args the command line arguments
      */
     public static void main(String args[]) {
-        /* Set the Nimbus look and feel */
-        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
-        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
-         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
-         */
-        try {
-            for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
-                if ("Nimbus".equals(info.getName())) {
-                    javax.swing.UIManager.setLookAndFeel(info.getClassName());
-                    break;
+        /* Create and display the dialog */
+        java.awt.EventQueue.invokeLater(() -> {
+            DialogMahasiswaDB dialog = new DialogMahasiswaDB(new javax.swing.JFrame(), true, true);
+            dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowClosing(java.awt.event.WindowEvent e) {
+                    System.exit(0);
                 }
-            }
-        } catch (ReflectiveOperationException | javax.swing.UnsupportedLookAndFeelException ex) {
-            logger.log(java.util.logging.Level.SEVERE, null, ex);
-        }
-        //</editor-fold>
-
-        /* Create and display the form */
-        java.awt.EventQueue.invokeLater(() -> new DialogMahasiswaDB(null, true, true).setVisible(true));
+            });
+            dialog.setVisible(true);
+        });
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
@@ -287,15 +426,18 @@ private void resetForm() {
     private javax.swing.JButton btnReset;
     private javax.swing.JButton btnSimpan;
     private javax.swing.JButton btnTutup;
+    private javax.swing.JButton btnUbah;
     private javax.swing.JComboBox<String> cmbProdi;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
     private javax.swing.JLabel jLabel4;
+    private javax.swing.JLabel jLabel5;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JLabel lblStatusDB;
     private javax.swing.JTable tblMahasiswa;
     private javax.swing.JTextField txtAngkatan;
+    private javax.swing.JTextField txtEmail;
     private javax.swing.JTextField txtNama;
     private javax.swing.JTextField txtNim;
     // End of variables declaration//GEN-END:variables
